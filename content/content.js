@@ -2,47 +2,46 @@ import { scanDOM } from "./dom-scanner.js";
 import { captureElements } from "./element-capture.js";
 import { createWorld, createBodiesFromElements, fractureAtPoint, stepWorld } from "./physics-engine.js";
 import { createOverlay, renderFrame } from "./renderer.js";
-import { createControlPanel } from "./ui.js";
+import { createControlPanel, setHasFractured } from "./ui.js";
 
-let active = false;
-let space = null;
-let bodyData = null;
-let overlay = null;
-let resetBtn = null;
-let animFrameId = null;
-let mousePos = null;
-let hiddenElements = [];
+// State lives on window so the single message listener (registered once)
+// always references the current values, even after re-injection.
+const S = (window.__breakItState ??= {
+  active: false,
+  hasFractured: false,
+  space: null,
+  bodyData: null,
+  overlay: null,
+  controlPanel: null,
+  animFrameId: null,
+  mousePos: null,
+  hiddenElements: [],
+});
 
 function activate(screenshot) {
-  if (active) return;
-  active = true;
+  if (S.active) return;
+  S.active = true;
+  S.hasFractured = false;
+  setHasFractured(false);
 
-  // 1. Scan DOM for elements
   const elements = scanDOM(100);
 
-  // 2. Capture textures from screenshot
   captureElements(screenshot, elements).then((textures) => {
-    // 3. Create physics world
-    space = createWorld();
-    bodyData = createBodiesFromElements(space, elements, textures);
+    S.space = createWorld();
+    S.bodyData = createBodiesFromElements(S.space, elements, textures);
 
-    // 4. Hide original DOM elements
     for (const { element } of elements) {
-      hiddenElements.push({ element, prev: element.style.visibility });
+      S.hiddenElements.push({ element, prev: element.style.visibility });
       element.style.visibility = "hidden";
     }
 
-    // 5. Create canvas overlay
-    overlay = createOverlay();
+    S.overlay = createOverlay();
 
-    // 6. Set up click handler for fracture
-    overlay.canvas.addEventListener("click", onCanvasClick);
-    overlay.canvas.addEventListener("mousemove", onCanvasMouseMove);
+    S.overlay.canvas.addEventListener("click", onCanvasClick);
+    S.overlay.canvas.addEventListener("mousemove", onCanvasMouseMove);
 
-    // 7. Create control panel (slider + reset button)
-    resetBtn = createControlPanel(reset);
+    S.controlPanel = createControlPanel(reinitialize, deactivate);
 
-    // 8. Start physics + render loop
     startLoop();
   });
 }
@@ -54,9 +53,7 @@ function startLoop() {
     const dt = (now - lastTime) / 1000;
     lastTime = now;
 
-    // Pin unfractured bodies in place (they're DYNAMIC so fractureBody works,
-    // but we don't want them falling until they're actually fractured)
-    for (const [body, data] of bodyData) {
+    for (const [body, data] of S.bodyData) {
       if (!data.fragTexture && data.rect) {
         body.position.x = data.rect.x + data.rect.width / 2;
         body.position.y = data.rect.y + data.rect.height / 2;
@@ -67,78 +64,107 @@ function startLoop() {
       }
     }
 
-    // Step physics (1/60, 8 velocity iters, 3 position iters — same as demo)
     const steps = Math.min(Math.floor(dt * 60), 3);
     for (let i = 0; i < Math.max(steps, 1); i++) {
-      stepWorld(space);
+      stepWorld(S.space);
     }
 
-    // Render
-    renderFrame(overlay.ctx, space, bodyData, mousePos);
+    renderFrame(S.overlay.ctx, S.space, S.bodyData, S.mousePos);
 
-    animFrameId = requestAnimationFrame(tick);
+    S.animFrameId = requestAnimationFrame(tick);
   }
 
-  animFrameId = requestAnimationFrame(tick);
+  S.animFrameId = requestAnimationFrame(tick);
 }
 
 function onCanvasClick(e) {
-  const rect = overlay.canvas.getBoundingClientRect();
+  const rect = S.overlay.canvas.getBoundingClientRect();
   const x = e.clientX - rect.left;
   const y = e.clientY - rect.top;
-  fractureAtPoint(space, bodyData, x, y);
+  const didFracture = fractureAtPoint(S.space, S.bodyData, x, y);
+  if (didFracture) {
+    S.hasFractured = true;
+    setHasFractured(true);
+  }
 }
 
 function onCanvasMouseMove(e) {
-  const rect = overlay.canvas.getBoundingClientRect();
-  mousePos = {
+  const rect = S.overlay.canvas.getBoundingClientRect();
+  S.mousePos = {
     x: e.clientX - rect.left,
     y: e.clientY - rect.top,
   };
 }
 
-function reset() {
-  active = false;
-
-  // Stop animation
-  if (animFrameId) {
-    cancelAnimationFrame(animFrameId);
-    animFrameId = null;
+function cleanup() {
+  if (S.animFrameId) {
+    cancelAnimationFrame(S.animFrameId);
+    S.animFrameId = null;
   }
 
-  // Remove overlay canvas
-  if (overlay) {
-    overlay.canvas.remove();
-    overlay = null;
+  if (S.overlay) {
+    S.overlay.canvas.remove();
+    S.overlay = null;
   }
 
-  // Remove reset button
-  if (resetBtn) {
-    resetBtn.remove();
-    resetBtn = null;
-  }
-
-  // Restore DOM elements
-  for (const { element, prev } of hiddenElements) {
+  for (const { element, prev } of S.hiddenElements) {
     element.style.visibility = prev;
   }
-  hiddenElements = [];
+  S.hiddenElements = [];
 
-  // Clean up physics
-  if (space) {
-    space.clear();
-    space = null;
+  if (S.space) {
+    S.space.clear();
+    S.space = null;
   }
-  bodyData = null;
-  mousePos = null;
+  S.bodyData = null;
+  S.mousePos = null;
 }
 
-// Listen for messages from popup / service-worker
-chrome.runtime.onMessage.addListener((msg) => {
-  if (msg.action === "init" && msg.screenshot) {
-    activate(msg.screenshot);
+function reinitialize() {
+  cleanup();
+  S.active = false;
+
+  if (S.controlPanel) {
+    S.controlPanel.remove();
+    S.controlPanel = null;
   }
-  if (msg.action === "reset") {
-    reset();
+
+  chrome.runtime.sendMessage({ action: "captureTab" }, (response) => {
+    if (response?.screenshot) {
+      activate(response.screenshot);
+    }
+  });
+}
+
+function deactivate() {
+  cleanup();
+  S.active = false;
+
+  if (S.controlPanel) {
+    S.controlPanel.remove();
+    S.controlPanel = null;
   }
-});
+}
+
+// Register the message listener exactly once per page.
+// The listener references functions that read from window.__breakItState,
+// so it always operates on the current state regardless of re-injection.
+if (!window.__breakItListener) {
+  window.__breakItListener = true;
+
+  chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+    if (msg.action === "init" && msg.screenshot) {
+      activate(msg.screenshot);
+    }
+    if (msg.action === "reinitialize") {
+      reinitialize();
+    }
+    if (msg.action === "deactivate") {
+      deactivate();
+    }
+    if (msg.action === "queryState") {
+      sendResponse({ active: S.active, hasFractured: S.hasFractured });
+      return true;
+    }
+  });
+}

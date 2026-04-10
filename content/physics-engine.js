@@ -161,6 +161,8 @@ export function fractureAtPoint(space, bodyData, clickX, clickY) {
     }
   }
 
+  if (toFracture.length === 0) return false;
+
   for (const body of toFracture) {
     const parentData = bodyData.get(body);
     if (!parentData) continue;
@@ -246,4 +248,6 @@ export function fractureAtPoint(space, bodyData, clickX, clickY) {
       console.warn("[Break It] fracture failed:", e);
     }
   }
+
+  return true;
 }

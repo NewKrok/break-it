@@ -38,17 +38,26 @@
       margin-bottom: 8px;
     }
     #resetBtn {
+      background: #f85149;
+      color: #fff;
+      margin-bottom: 8px;
+    }
+    #deactivateBtn {
       background: #30363d;
       color: #e0e0e0;
     }
+    .hidden { display: none !important; }
   </style>
 </head>
 <body>
   <h1>Break It</h1>
   <p>Click to shatter any webpage</p>
   <div id="warning" style="display:none; background:#f8514922; border:1px solid #f85149; border-radius:6px; padding:8px 10px; margin-bottom:12px; font-size:12px; color:#f85149; line-height:1.4;"></div>
+  <!-- Inactive state -->
   <button id="activateBtn">Activate</button>
-  <button id="resetBtn">Reset</button>
+  <!-- Active state -->
+  <button id="resetBtn" class="hidden">Reset</button>
+  <button id="deactivateBtn" class="hidden">Deactivate</button>
   <script src="popup.js"></script>
 </body>
 </html>

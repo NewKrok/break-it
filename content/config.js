@@ -1,5 +1,5 @@
 /** Shared runtime configuration. Mutate via setBlastRadius(). */
-let blastRadius = 150;
+let blastRadius = 100;
 
 export function getBlastRadius() {
   return blastRadius;
