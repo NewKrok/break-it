@@ -1,4 +1,4 @@
-const BLAST_RADIUS = 150;
+import { getBlastRadius } from "./config.js";
 
 export function createOverlay() {
   const canvas = document.createElement("canvas");
@@ -91,7 +91,7 @@ export function renderFrame(ctx, space, bodyData, mousePos) {
   // Blast radius indicator
   if (mousePos) {
     ctx.beginPath();
-    ctx.arc(mousePos.x, mousePos.y, BLAST_RADIUS, 0, Math.PI * 2);
+    ctx.arc(mousePos.x, mousePos.y, getBlastRadius(), 0, Math.PI * 2);
     ctx.strokeStyle = "rgba(248,81,73,0.35)";
     ctx.lineWidth = 2;
     ctx.setLineDash([8, 6]);

@@ -1,8 +1,8 @@
 import {
   Body, BodyType, Vec2, Polygon, Space, fractureBody,
 } from "@newkrok/nape-js";
+import { getBlastRadius } from "./config.js";
 
-const BLAST_RADIUS = 150;
 const FRAGMENT_COUNT = 6;
 const EXPLOSION_IMPULSE = 200;
 const MIN_BREAKABLE_AREA = 800;
@@ -117,22 +117,46 @@ function cropFragmentTexture(parentTexture, parentRect, fragmentCenterX, fragmen
 
 export function fractureAtPoint(space, bodyData, clickX, clickY) {
   const toFracture = [];
+  const radius = getBlastRadius();
+  const radiusSq = radius * radius;
 
   for (const body of space.bodies) {
     if (body.isStatic()) continue;
     if (!body.userData._breakable) continue;
 
-    const dx = body.position.x - clickX;
-    const dy = body.position.y - clickY;
-    const centroidInRange = dx * dx + dy * dy < BLAST_RADIUS * BLAST_RADIUS;
-
+    // Compute the body's axis-aligned bounding box in world space
+    const shape = body.shapes.at(0);
+    let halfW, halfH;
     const rect = body.userData._elementRect;
-    let insideBody = false;
     if (rect) {
-      insideBody = Math.abs(dx) <= rect.width / 2 && Math.abs(dy) <= rect.height / 2;
+      halfW = rect.width / 2;
+      halfH = rect.height / 2;
+    } else if (shape && shape.isPolygon()) {
+      const verts = shape.castPolygon.localVerts;
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (let i = 0; i < verts.length; i++) {
+        const v = verts.at(i);
+        if (v.x < minX) minX = v.x;
+        if (v.y < minY) minY = v.y;
+        if (v.x > maxX) maxX = v.x;
+        if (v.y > maxY) maxY = v.y;
+      }
+      halfW = (maxX - minX) / 2;
+      halfH = (maxY - minY) / 2;
+    } else {
+      halfW = 0;
+      halfH = 0;
     }
 
-    if (centroidInRange || insideBody) {
+    // Find the closest point on the body's AABB to the click position
+    const cx = body.position.x;
+    const cy = body.position.y;
+    const closestX = Math.max(cx - halfW, Math.min(clickX, cx + halfW));
+    const closestY = Math.max(cy - halfH, Math.min(clickY, cy + halfH));
+    const dx = closestX - clickX;
+    const dy = closestY - clickY;
+
+    if (dx * dx + dy * dy < radiusSq) {
       toFracture.push(body);
     }
   }

@@ -2,7 +2,7 @@ import { scanDOM } from "./dom-scanner.js";
 import { captureElements } from "./element-capture.js";
 import { createWorld, createBodiesFromElements, fractureAtPoint, stepWorld } from "./physics-engine.js";
 import { createOverlay, renderFrame } from "./renderer.js";
-import { createResetButton } from "./ui.js";
+import { createControlPanel } from "./ui.js";
 
 let active = false;
 let space = null;
@@ -39,8 +39,8 @@ function activate(screenshot) {
     overlay.canvas.addEventListener("click", onCanvasClick);
     overlay.canvas.addEventListener("mousemove", onCanvasMouseMove);
 
-    // 7. Create reset button
-    resetBtn = createResetButton(reset);
+    // 7. Create control panel (slider + reset button)
+    resetBtn = createControlPanel(reset);
 
     // 8. Start physics + render loop
     startLoop();
