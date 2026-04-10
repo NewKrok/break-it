@@ -133,10 +133,17 @@ function reinitialize() {
     S.controlPanel = null;
   }
 
-  chrome.runtime.sendMessage({ action: "captureTab" }, (response) => {
-    if (response?.screenshot) {
-      activate(response.screenshot);
-    }
+  // Wait two frames so the browser fully repaints the restored DOM
+  // before capturing the screenshot. Without this, the screenshot may
+  // still show the hidden/broken state.
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      chrome.runtime.sendMessage({ action: "captureTab" }, (response) => {
+        if (response?.screenshot) {
+          activate(response.screenshot);
+        }
+      });
+    });
   });
 }
 

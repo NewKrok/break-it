@@ -6,7 +6,7 @@ import { getBlastRadius } from "./config.js";
 const FRAGMENT_COUNT = 6;
 const EXPLOSION_IMPULSE = 200;
 const MIN_BREAKABLE_AREA = 800;
-const MIN_FRAGMENT_AREA = 300;
+const MIN_FRAGMENT_AREA = 600;
 
 export function createWorld() {
   const space = new Space();
