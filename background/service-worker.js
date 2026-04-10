@@ -1,6 +1,10 @@
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg.action === "activate") {
-    activateTab(msg.tabId);
+    activateTab(msg.tabId).then(
+      () => sendResponse({ success: true }),
+      (err) => sendResponse({ success: false, error: err.message })
+    );
+    return true; // async sendResponse
   }
   if (msg.action === "captureTab") {
     chrome.tabs.captureVisibleTab(null, { format: "png" }, (dataUrl) => {
@@ -11,18 +15,27 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 });
 
 async function activateTab(tabId) {
-  // 1. Capture screenshot first
-  const screenshot = await new Promise((resolve) => {
-    chrome.tabs.captureVisibleTab(null, { format: "png" }, resolve);
+  // 1. Focus the tab first to ensure captureVisibleTab works
+  await chrome.tabs.update(tabId, { active: true });
+
+  // 2. Capture screenshot
+  const screenshot = await new Promise((resolve, reject) => {
+    chrome.tabs.captureVisibleTab(null, { format: "png" }, (dataUrl) => {
+      if (chrome.runtime.lastError) {
+        reject(new Error(chrome.runtime.lastError.message));
+      } else {
+        resolve(dataUrl);
+      }
+    });
   });
 
-  // 2. Inject the bundled content script
+  // 3. Inject the bundled content script
   await chrome.scripting.executeScript({
     target: { tabId },
     files: ["content/content.js"],
   });
 
-  // 3. Send screenshot + activate signal to content script
+  // 4. Send screenshot + activate signal to content script
   chrome.tabs.sendMessage(tabId, {
     action: "init",
     screenshot,
