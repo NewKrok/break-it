@@ -1,10 +1,20 @@
 import { getBlastRadius } from "./config.js";
 
+function getPageBackground() {
+  const htmlBg = getComputedStyle(document.documentElement).backgroundColor;
+  const bodyBg = getComputedStyle(document.body).backgroundColor;
+  const isTransparent = (c) => !c || c === "transparent" || c === "rgba(0, 0, 0, 0)";
+  if (!isTransparent(bodyBg)) return bodyBg;
+  if (!isTransparent(htmlBg)) return htmlBg;
+  return "white";
+}
+
 export function createOverlay() {
   const canvas = document.createElement("canvas");
   const dpr = window.devicePixelRatio || 1;
   canvas.width = window.innerWidth * dpr;
   canvas.height = window.innerHeight * dpr;
+
   canvas.style.cssText = `
     position: fixed;
     top: 0;
@@ -14,6 +24,7 @@ export function createOverlay() {
     z-index: 999999;
     pointer-events: auto;
     cursor: crosshair;
+    background: ${getPageBackground()};
   `;
 
   const ctx = canvas.getContext("2d");

@@ -30,12 +30,16 @@ function activate(screenshot) {
     S.space = createWorld();
     S.bodyData = createBodiesFromElements(S.space, elements, textures);
 
-    for (const { element } of elements) {
-      S.hiddenElements.push({ element, prev: element.style.visibility });
-      element.style.visibility = "hidden";
-    }
-
     S.overlay = createOverlay();
+
+    // Hide ALL body children so nothing shows through the opaque canvas.
+    // We do this after creating the overlay so we can skip our own elements.
+    for (const child of document.body.children) {
+      if (child === S.overlay.canvas) continue;
+      if (!(child instanceof HTMLElement)) continue;
+      S.hiddenElements.push({ element: child, prev: child.style.visibility });
+      child.style.visibility = "hidden";
+    }
 
     S.overlay.canvas.addEventListener("click", onCanvasClick);
     S.overlay.canvas.addEventListener("mousemove", onCanvasMouseMove);
