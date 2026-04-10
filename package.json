@@ -1,0 +1,22 @@
+{
+  "name": "break-it",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "directories": {
+    "lib": "lib"
+  },
+  "scripts": {
+    "build": "node esbuild.config.mjs && cp manifest.json dist/ && cp -r popup dist/ && cp -r background dist/ && cp -r icons dist/",
+    "dev": "npm run build"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "devDependencies": {
+    "esbuild": "^0.28.0"
+  },
+  "dependencies": {
+    "@newkrok/nape-js": "^3.25.1"
+  }
+}
