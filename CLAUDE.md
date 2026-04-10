@@ -63,8 +63,8 @@ Popup "Activate" → service-worker captures screenshot → injects content.js
 | `EXPLOSION_IMPULSE` | physics-engine | 200 | Outward force on fragments |
 | `MIN_BREAKABLE_AREA` | physics-engine | 800 sq px | Below this, fragments can't re-fracture |
 | `MIN_FRAGMENT_AREA` | physics-engine | 300 sq px | Below this, fragments are discarded |
-| `MIN_SIZE` | dom-scanner | 32px | Minimum element dimension |
-| `MIN_AREA` / `MAX_AREA` | dom-scanner | 1500 / 60000 sq px | Element selection range |
+| `MIN_SIZE` | dom-scanner | 8px | Minimum element dimension |
+| `MIN_AREA` / `MAX_AREA` | dom-scanner | 200 / 60000 sq px | Element selection range |
 
 ## Coding Conventions
 

@@ -3,12 +3,36 @@ const SKIP_TAGS = new Set([
   "CANVAS", "VIDEO", "AUDIO", "IFRAME",
 ]);
 
-const MIN_SIZE = 32;
-const MIN_AREA = 1500;
-const MAX_AREA = 60000;
-const CHILD_MIN_SIZE = 16;
+const MIN_SIZE = 8;
+const MIN_AREA = 200;
+const CHILD_MIN_SIZE = 8;
 
-export function scanDOM(maxElements = 100) {
+/**
+ * Returns true if the element has its own visual appearance (background,
+ * border, shadow, or is a replaced/form element like img, input, svg, etc.)
+ * rather than being a purely structural wrapper.
+ */
+function hasOwnVisuals(el, style) {
+  const replaced = new Set(["IMG", "SVG", "INPUT", "TEXTAREA", "SELECT", "BUTTON", "VIDEO", "CANVAS", "PICTURE"]);
+  if (replaced.has(el.tagName)) return true;
+
+  const bg = style.backgroundColor;
+  const hasBg = bg && bg !== "transparent" && bg !== "rgba(0, 0, 0, 0)";
+  if (hasBg) return true;
+
+  const bgImg = style.backgroundImage;
+  if (bgImg && bgImg !== "none") return true;
+
+  const border = parseFloat(style.borderWidth);
+  if (border > 0 && style.borderStyle !== "none") return true;
+
+  const shadow = style.boxShadow;
+  if (shadow && shadow !== "none") return true;
+
+  return false;
+}
+
+export function scanDOM(maxElements = 500) {
   const vw = window.innerWidth;
   const vh = window.innerHeight;
   const candidates = [];
@@ -26,6 +50,16 @@ export function scanDOM(maxElements = 100) {
       }
     }
     return result;
+  }
+
+  function addCandidate(el, rect) {
+    const cx = Math.max(0, rect.x);
+    const cy = Math.max(0, rect.y);
+    const cw = Math.min(rect.width, vw - cx);
+    const ch = Math.min(rect.height, vh - cy);
+    if (cw >= MIN_SIZE && ch >= MIN_SIZE && cw * ch >= MIN_AREA) {
+      candidates.push({ element: el, rect: { x: cx, y: cy, width: cw, height: ch }, area: cw * ch });
+    }
   }
 
   function walk(el, depth) {
@@ -47,47 +81,32 @@ export function scanDOM(maxElements = 100) {
 
     const visibleChildren = getVisibleChildren(el);
 
-    if (area > MAX_AREA) {
-      if (visibleChildren.length > 0 && depth < 10) {
-        for (const child of visibleChildren) {
-          walk(child, depth + 1);
-        }
-      } else {
-        const cx = Math.max(0, rect.x);
-        const cy = Math.max(0, rect.y);
-        const cw = Math.min(w, vw - cx);
-        const ch = Math.min(h, vh - cy);
-        if (cw >= MIN_SIZE && ch >= MIN_SIZE && cw * ch >= MIN_AREA) {
-          candidates.push({ element: el, rect: { x: cx, y: cy, width: cw, height: ch }, area: cw * ch });
-        }
-      }
-      return;
-    }
-
-    if (visibleChildren.length > 0 && depth < 10 && area > MIN_AREA * 3) {
+    if (visibleChildren.length > 0 && depth < 12) {
+      // Check how much of this element's area the children cover.
       let childrenArea = 0;
       for (const child of visibleChildren) {
         const cr = child.getBoundingClientRect();
         childrenArea += cr.width * cr.height;
       }
-      if (childrenArea / area > 0.3) {
-        for (const child of visibleChildren) {
-          walk(child, depth + 1);
-        }
+      const coverage = childrenArea / area;
+
+      // If this element has its own visual appearance (background, border, etc.)
+      // and children don't cover most of its area, treat it as a single piece.
+      // This prevents e.g. an input field from being split into its icons while
+      // losing the field's background and border.
+      if (hasOwnVisuals(el, style) && coverage < 0.6) {
+        addCandidate(el, rect);
         return;
       }
+
+      for (const child of visibleChildren) {
+        walk(child, depth + 1);
+      }
+      return;
     }
 
-    candidates.push({
-      element: el,
-      rect: {
-        x: Math.max(0, rect.x),
-        y: Math.max(0, rect.y),
-        width: Math.min(w, vw - Math.max(0, rect.x)),
-        height: Math.min(h, vh - Math.max(0, rect.y)),
-      },
-      area,
-    });
+    // Leaf element (no visible children) — add it as a candidate.
+    addCandidate(el, rect);
   }
 
   for (const child of document.body.children) {
