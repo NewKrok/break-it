@@ -77,7 +77,6 @@ Popup "Activate" → service-worker captures screenshot → injects content.js
 ## Known Issues
 
 - `BLAST_RADIUS` is duplicated in `physics-engine.js` and `renderer.js`
-- Icons are 1x1 pixel placeholders — need real artwork before publishing
 - No texture memory cleanup on long sessions
 - Background DOM elements remain rendered behind canvas (visibility hidden but still in layout)
 
