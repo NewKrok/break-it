@@ -16,7 +16,74 @@ const S = (window.__breakItState ??= {
   animFrameId: null,
   mousePos: null,
   hiddenElements: [],
+  freezeStyle: null,
+  pausedMedia: null,
+  eventBlocker: null,
 });
+
+const BLOCKED_EVENTS = [
+  'keydown', 'keyup', 'keypress',
+  'wheel', 'scroll',
+  'touchstart', 'touchmove', 'touchend', 'touchcancel',
+  'focus', 'blur', 'focusin', 'focusout',
+  'submit', 'reset',
+  'dragstart', 'drag', 'dragend', 'drop',
+];
+
+function freezePage() {
+  const freezeStyle = document.createElement('style');
+  freezeStyle.id = '__breakit-freeze-css';
+  freezeStyle.textContent = `
+    *, *::before, *::after {
+      animation-play-state: paused !important;
+      transition: none !important;
+    }
+  `;
+  document.head.appendChild(freezeStyle);
+  S.freezeStyle = freezeStyle;
+
+  S.pausedMedia = [];
+  document.querySelectorAll('video, audio').forEach(el => {
+    if (!el.paused) {
+      el.pause();
+      S.pausedMedia.push(el);
+    }
+  });
+}
+
+function unfreezePage() {
+  if (S.freezeStyle) {
+    S.freezeStyle.remove();
+    S.freezeStyle = null;
+  }
+  if (S.pausedMedia) {
+    for (const el of S.pausedMedia) {
+      el.play().catch(() => {});
+    }
+    S.pausedMedia = null;
+  }
+}
+
+function blockPageEvents() {
+  S.eventBlocker = (e) => {
+    if (S.overlay && S.overlay.canvas.contains(e.target)) return;
+    if (S.controlPanel && S.controlPanel.contains(e.target)) return;
+    e.stopPropagation();
+    e.preventDefault();
+  };
+  for (const type of BLOCKED_EVENTS) {
+    document.addEventListener(type, S.eventBlocker, { capture: true, passive: false });
+  }
+}
+
+function unblockPageEvents() {
+  if (S.eventBlocker) {
+    for (const type of BLOCKED_EVENTS) {
+      document.removeEventListener(type, S.eventBlocker, { capture: true });
+    }
+    S.eventBlocker = null;
+  }
+}
 
 function activate(screenshot) {
   if (S.active) return;
@@ -46,16 +113,27 @@ function activate(screenshot) {
 
     S.controlPanel = createControlPanel(reinitialize, deactivate);
 
+    freezePage();
+    blockPageEvents();
+
     startLoop();
   });
 }
 
 function startLoop() {
   let lastTime = performance.now();
+  let frameCount = 0;
+  const FRAME_INTERVAL = 1000 / 60;
 
   function tick(now) {
-    const dt = (now - lastTime) / 1000;
-    lastTime = now;
+    S.animFrameId = requestAnimationFrame(tick);
+
+    const elapsed = now - lastTime;
+    if (elapsed < FRAME_INTERVAL) return;
+    lastTime = now - (elapsed % FRAME_INTERVAL);
+    frameCount++;
+
+    const dt = Math.min(elapsed / 1000, 0.05);
 
     for (const [body, data] of S.bodyData) {
       if (!data.fragTexture && data.rect) {
@@ -75,10 +153,43 @@ function startLoop() {
 
     renderFrame(S.overlay.ctx, S.space, S.bodyData, S.mousePos);
 
-    S.animFrameId = requestAnimationFrame(tick);
+    if (frameCount % 60 === 0) {
+      cullOffScreenBodies(S.space, S.bodyData);
+    }
   }
 
   S.animFrameId = requestAnimationFrame(tick);
+}
+
+function cullOffScreenBodies(space, bodyData) {
+  const cullMargin = 500;
+  const maxX = window.innerWidth + cullMargin;
+  const maxY = window.innerHeight + cullMargin;
+
+  const toRemove = [];
+  for (const body of space.bodies) {
+    if (body.isStatic()) continue;
+    if (body.userData._isWall) continue;
+
+    const data = bodyData.get(body);
+    if (!data || !data.fragTexture) continue;
+
+    const x = body.position.x;
+    const y = body.position.y;
+    if (y > maxY || x < -cullMargin || x > maxX || y < -cullMargin) {
+      toRemove.push(body);
+    }
+  }
+
+  for (const body of toRemove) {
+    body.space = null;
+    const data = bodyData.get(body);
+    if (data?.fragTexture?.canvas) {
+      data.fragTexture.canvas.width = 0;
+      data.fragTexture.canvas.height = 0;
+    }
+    bodyData.delete(body);
+  }
 }
 
 function onCanvasClick(e) {
@@ -101,6 +212,9 @@ function onCanvasMouseMove(e) {
 }
 
 function cleanup() {
+  unblockPageEvents();
+  unfreezePage();
+
   if (S.animFrameId) {
     cancelAnimationFrame(S.animFrameId);
     S.animFrameId = null;

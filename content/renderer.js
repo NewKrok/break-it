@@ -45,6 +45,16 @@ export function renderFrame(ctx, space, bodyData, mousePos) {
     const data = bodyData.get(body);
     if (!data) continue;
 
+    // Skip bodies entirely off-screen
+    const bx = body.position.x;
+    const by = body.position.y;
+    const halfW = data.rect ? data.rect.width / 2 : 100;
+    const halfH = data.rect ? data.rect.height / 2 : 100;
+    const margin = Math.max(halfW, halfH) * 1.42;
+    if (bx + margin < 0 || bx - margin > w || by + margin < 0 || by - margin > h) {
+      continue;
+    }
+
     const shape = body.shapes.at(0);
     if (!shape || !shape.isPolygon()) continue;
 

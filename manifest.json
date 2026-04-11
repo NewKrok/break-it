@@ -3,7 +3,11 @@
   "name": "Break It",
   "version": "1.0.0",
   "description": "Click to shatter any webpage with physics-based Voronoi fracture",
+  "homepage_url": "https://github.com/NewKrok/break-it",
   "permissions": ["activeTab", "scripting"],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'"
+  },
   "action": {
     "default_popup": "popup/popup.html",
     "default_icon": {

@@ -1,3 +1,5 @@
+chrome.runtime.setUninstallURL("https://github.com/NewKrok/break-it/issues");
+
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg.action === "activate") {
     activateTab(msg.tabId).then(

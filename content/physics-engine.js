@@ -235,14 +235,22 @@ export function fractureAtPoint(space, bodyData, clickX, clickY) {
         bodyData.set(fragment, {
           element: parentData.element,
           rect: parentData.rect,
-          texture: parentData.texture,
+          texture: null,
           texOriginX: parentData.texOriginX,
           texOriginY: parentData.texOriginY,
-          // Pre-cropped texture for this fragment
           fragTexture,
         });
       }
 
+      // Release parent texture memory — cropping already completed synchronously
+      if (parentData.texture instanceof HTMLCanvasElement) {
+        parentData.texture.width = 0;
+        parentData.texture.height = 0;
+      }
+      if (parentData.fragTexture?.canvas) {
+        parentData.fragTexture.canvas.width = 0;
+        parentData.fragTexture.canvas.height = 0;
+      }
       bodyData.delete(body);
     } catch (e) {
       console.warn("[Break It] fracture failed:", e);
